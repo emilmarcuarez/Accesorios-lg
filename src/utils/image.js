@@ -83,41 +83,60 @@ export function parseProductImages(val) {
   return []
 }
 
-/**
- * Resuelve una URL de imagen a través del proxy /api/img si es necesario.
- * Si recibe un array, objeto o JSON string, resuelve la primera imagen válida.
- */
-export function resolveImage(url) {
-  if (!url) return ''
-  if (Array.isArray(url)) {
-    return resolveImage(url[0])
+export function resolveImage(rawInput) {
+  if (!rawInput) return ''
+  if (Array.isArray(rawInput)) {
+    return resolveImage(rawInput[0])
   }
-  if (typeof url === 'object' && url !== null) {
-    if (url.image) return resolveImage(url.image)
-    if (Array.isArray(url.images) && url.images.length > 0) return resolveImage(url.images[0])
-    if (Array.isArray(url.options) && url.options.length > 0) return resolveImage(url.options[0].image)
+  if (typeof rawInput === 'object' && rawInput !== null) {
+    if (rawInput.image) return resolveImage(rawInput.image)
+    if (Array.isArray(rawInput.images) && rawInput.images.length > 0) return resolveImage(rawInput.images[0])
+    if (Array.isArray(rawInput.options) && rawInput.options.length > 0) return resolveImage(rawInput.options[0].image)
   }
-  if (typeof url === 'string') {
-    const trimmed = url.trim()
-    if (!trimmed) return ''
-    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+  if (typeof rawInput === 'string') {
+    const trimmedUrl = rawInput.trim()
+    if (!trimmedUrl) return ''
+    if (trimmedUrl.startsWith('{') && trimmedUrl.endsWith('}')) {
       try {
-        const parsed = JSON.parse(trimmed)
-        if (parsed.image) return resolveImage(parsed.image)
-        if (Array.isArray(parsed.images) && parsed.images.length > 0) return resolveImage(parsed.images[0])
-        if (Array.isArray(parsed.options) && parsed.options.length > 0) return resolveImage(parsed.options[0].image)
+        const parsedValue = JSON.parse(trimmedUrl)
+        if (parsedValue.image) return resolveImage(parsedValue.image)
+        if (Array.isArray(parsedValue.images) && parsedValue.images.length > 0) return resolveImage(parsedValue.images[0])
+        if (Array.isArray(parsedValue.options) && parsedValue.options.length > 0) return resolveImage(parsedValue.options[0].image)
       } catch {}
     }
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    if (trimmedUrl.startsWith('[') && trimmedUrl.endsWith(']')) {
       try {
-        const parsed = JSON.parse(trimmed)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return resolveImage(parsed[0])
+        const parsedValue = JSON.parse(trimmedUrl)
+        if (Array.isArray(parsedValue) && parsedValue.length > 0) {
+          return resolveImage(parsedValue[0])
         }
       } catch {}
     }
-    if (trimmed.startsWith('/')) return trimmed
-    return `/api/img?src=${encodeURIComponent(trimmed)}`
+    if (trimmedUrl.startsWith('/api/img') && trimmedUrl.includes('src=')) {
+      const srcMatch = trimmedUrl.match(/src=([^&]+)/)
+      if (srcMatch) return decodeURIComponent(srcMatch[1])
+    }
+    return trimmedUrl
   }
   return ''
+}
+
+export async function waitForImageReady(imageUrl, maxAttempts = 8, delayMs = 700) {
+  const directUrl = resolveImage(imageUrl)
+  if (!directUrl) return false
+
+  for (let attemptIndex = 0; attemptIndex < maxAttempts; attemptIndex++) {
+    const separator = directUrl.includes('?') ? '&' : '?'
+    const probeUrl = `${directUrl}${separator}t=${Date.now()}`
+    const imageLoaded = await new Promise((resolveProbe) => {
+      const probeImage = new Image()
+      probeImage.onload = () => resolveProbe(true)
+      probeImage.onerror = () => resolveProbe(false)
+      probeImage.src = probeUrl
+    })
+    if (imageLoaded) return true
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, delayMs))
+  }
+
+  return false
 }

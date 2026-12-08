@@ -5,7 +5,7 @@ import { useSettingsStore, DEFAULT_ABOUT } from '@/store/settings'
 import { useCurrencyStore } from '@/store/currency'
 import { DEFAULT_STORE, STORE } from '@/config'
 import { uploadImage } from '@/lib/db'
-import { resolveImage } from '@/utils/image'
+import { resolveImage, waitForImageReady } from '@/utils/image'
 
 const settings = useSettingsStore()
 const currency = useCurrencyStore()
@@ -90,15 +90,7 @@ async function onAboutImageUpload(event) {
     alert(res.error)
     return
   }
-  let ok = false
-  for (let i = 0; i < 8; i++) {
-    const check = await fetch(`/api/img?src=${encodeURIComponent(res.url)}`).catch(() => ({ ok: false }))
-    if (check.ok) {
-      ok = true
-      break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 700))
-  }
+  await waitForImageReady(res.url, 8, 700)
   uploadingAbout.value = false
   aboutForm.value.image = res.url
 }

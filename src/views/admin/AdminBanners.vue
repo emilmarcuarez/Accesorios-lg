@@ -10,7 +10,7 @@ import {
   DEFAULT_ABOUT,
 } from '@/store/settings'
 import { uploadImage, uploadHeroMedia, deleteHeroMedia } from '@/lib/db'
-import { resolveImage } from '@/utils/image'
+import { resolveImage, waitForImageReady } from '@/utils/image'
 
 const settings = useSettingsStore()
 
@@ -95,23 +95,14 @@ async function onImageUpload(bannerKey, event) {
     return
   }
 
-  // Polling de verificación de imagen
-  let ok = false
-  for (let i = 0; i < 8; i++) {
-    const check = await fetch(`/api/img?src=${encodeURIComponent(res.url)}`).catch(() => ({ ok: false }))
-    if (check.ok) {
-      ok = true
-      break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 700))
-  }
+  const imageReady = await waitForImageReady(res.url, 8, 700)
 
   if (bannerKey === 'hero') uploadingHero.value = false
   else if (bannerKey === 'banner1') uploading1.value = false
   else if (bannerKey === 'banner2') uploading2.value = false
   else if (bannerKey === 'about') uploadingAbout.value = false
 
-  if (!ok) {
+  if (!imageReady) {
     alert('La imagen tardó en procesarse. Se asignó la URL pero puede tardar unos segundos en reflejarse.')
   }
 

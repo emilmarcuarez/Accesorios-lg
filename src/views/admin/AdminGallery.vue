@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { listGallery, addGallery, deleteGallery, uploadImage } from '@/lib/db'
-import { resolveImage } from '@/utils/image'
+import { resolveImage, waitForImageReady } from '@/utils/image'
 
 const gallery = ref([])
 const uploading = ref(false)
@@ -24,17 +24,9 @@ async function onFile(event) {
     alert(res.error)
     return
   }
-  let ok = false
-  for (let i = 0; i < 8; i++) {
-    const check = await fetch(`/api/img?src=${encodeURIComponent(res.url)}`).catch(() => ({ ok: false }))
-    if (check.ok) {
-      ok = true
-      break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 700))
-  }
+  const imageReady = await waitForImageReady(res.url, 8, 700)
   uploading.value = false
-  if (!ok) {
+  if (!imageReady) {
     alert('La imagen aún no está lista. Intenta de nuevo en unos segundos.')
     return
   }

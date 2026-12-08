@@ -9,7 +9,7 @@ import {
   uploadImage,
   listProducts,
 } from '@/lib/db'
-import { resolveImage, parseProductImages, parseProductOptions } from '@/utils/image'
+import { resolveImage, parseProductImages, parseProductOptions, waitForImageReady } from '@/utils/image'
 import { useCatalogStore } from '@/store/catalog'
 
 const route = useRoute()
@@ -125,12 +125,7 @@ async function onFiles(event) {
       continue
     }
 
-    // Verificar disponibilidad
-    for (let j = 0; j < 6; j++) {
-      const check = await fetch(`/api/img?src=${encodeURIComponent(res.url)}`).catch(() => ({ ok: false }))
-      if (check.ok) break
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    }
+    await waitForImageReady(res.url, 6, 600)
 
     form.value.images.push(res.url)
     form.value.options.push({
