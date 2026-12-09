@@ -432,9 +432,9 @@ function handleAddIndividual() {
     font-size: 13.5px;
   }
   .add-btn {
-    padding: 9px 8px;
-    font-size: 11px;
-    letter-spacing: 0.04em;
+    padding: 9px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.03em;
   }
   .add-btn svg {
     display: none;
