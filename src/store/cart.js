@@ -827,11 +827,66 @@ export const useCartStore = defineStore('cart', {
 </html>`
     },
     printInvoice(customOrder = null) {
-      const win = window.open('', '_blank')
-      if (!win) return
-      win.document.write(this.receiptHtml(customOrder))
-      win.document.close()
-      setTimeout(() => win.print(), 350)
+      if (typeof document === 'undefined') return
+      const invoiceHtml = this.receiptHtml(customOrder)
+      const previousFrame = document.getElementById('invoice-print-frame')
+      if (previousFrame) previousFrame.remove()
+      const printFrame = document.createElement('iframe')
+      printFrame.id = 'invoice-print-frame'
+      printFrame.setAttribute('aria-hidden', 'true')
+      printFrame.style.position = 'fixed'
+      printFrame.style.right = '0'
+      printFrame.style.bottom = '0'
+      printFrame.style.width = '0'
+      printFrame.style.height = '0'
+      printFrame.style.border = '0'
+      document.body.appendChild(printFrame)
+      const frameDocument = printFrame.contentWindow?.document
+      if (!frameDocument) {
+        this.downloadInvoiceFile(invoiceHtml)
+        return
+      }
+      frameDocument.open()
+      frameDocument.write(invoiceHtml)
+      frameDocument.close()
+      let printStarted = false
+      const triggerPrint = () => {
+        if (printStarted) return
+        printStarted = true
+        try {
+          printFrame.contentWindow.focus()
+          printFrame.contentWindow.print()
+        } catch {
+          this.downloadInvoiceFile(invoiceHtml)
+        }
+      }
+      const frameImages = Array.from(frameDocument.images || [])
+      const pendingImages = frameImages.filter((imageElement) => !imageElement.complete)
+      if (pendingImages.length === 0) {
+        setTimeout(triggerPrint, 300)
+        return
+      }
+      let loadedCount = 0
+      const onImageSettled = () => {
+        loadedCount += 1
+        if (loadedCount === pendingImages.length) setTimeout(triggerPrint, 200)
+      }
+      pendingImages.forEach((imageElement) => {
+        imageElement.addEventListener('load', onImageSettled, { once: true })
+        imageElement.addEventListener('error', onImageSettled, { once: true })
+      })
+      setTimeout(triggerPrint, 2500)
+    },
+    downloadInvoiceFile(invoiceHtml) {
+      const invoiceBlob = new Blob([invoiceHtml], { type: 'text/html;charset=utf-8' })
+      const blobUrl = URL.createObjectURL(invoiceBlob)
+      const downloadLink = document.createElement('a')
+      downloadLink.href = blobUrl
+      downloadLink.download = `Factura-${STORE.name}.html`
+      document.body.appendChild(downloadLink)
+      downloadLink.click()
+      downloadLink.remove()
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 4000)
     },
   },
 })
