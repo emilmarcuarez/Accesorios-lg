@@ -121,7 +121,7 @@ export function resolveRawImage(rawInput) {
   return ''
 }
 
-export function resolveImage(rawInput, imageOptions = {}) {
+export function resolveImage(rawInput) {
   const directUrl = resolveRawImage(rawInput)
   if (!directUrl) return ''
   if (
@@ -138,9 +138,7 @@ export function resolveImage(rawInput, imageOptions = {}) {
   if (/\.(mp4|webm|mov|m4v|ogg|svg|ico)(\?|$)/i.test(directUrl) || directUrl.includes('/hero-videos/')) {
     return directUrl
   }
-  const targetWidth = imageOptions.width || 800
-  const targetQuality = imageOptions.quality || 80
-  return `https://wsrv.nl/?url=${encodeURIComponent(directUrl)}&w=${targetWidth}&q=${targetQuality}&output=webp&we`
+  return `https://wsrv.nl/?url=${encodeURIComponent(directUrl)}&output=webp`
 }
 
 export async function waitForImageReady(imageUrl, maxAttempts = 8, delayMs = 700) {
@@ -163,13 +161,14 @@ export async function waitForImageReady(imageUrl, maxAttempts = 8, delayMs = 700
   return false
 }
 
-export async function compressImageBeforeUpload(sourceFile, maxDimension = 1400, quality = 0.82) {
+export async function compressImageBeforeUpload(sourceFile) {
   if (
     !sourceFile ||
     typeof document === 'undefined' ||
     !sourceFile.type?.startsWith('image/') ||
     sourceFile.type === 'image/gif' ||
     sourceFile.type === 'image/svg+xml' ||
+    sourceFile.type === 'image/webp' ||
     sourceFile.size <= 150 * 1024
   ) {
     return sourceFile
@@ -200,25 +199,20 @@ export async function compressImageBeforeUpload(sourceFile, maxDimension = 1400,
       }
     }
 
-    const maxCurrentSide = Math.max(sourceWidth, sourceHeight)
-    const scaleFactor = maxCurrentSide > maxDimension ? maxDimension / maxCurrentSide : 1
-    const targetWidth = Math.max(1, Math.round(sourceWidth * scaleFactor))
-    const targetHeight = Math.max(1, Math.round(sourceHeight * scaleFactor))
-
     const canvasElement = document.createElement('canvas')
-    canvasElement.width = targetWidth
-    canvasElement.height = targetHeight
+    canvasElement.width = sourceWidth
+    canvasElement.height = sourceHeight
     const canvasContext = canvasElement.getContext('2d')
     if (!canvasContext) {
       if (typeof decodedSource.close === 'function') decodedSource.close()
       return sourceFile
     }
 
-    canvasContext.drawImage(decodedSource, 0, 0, targetWidth, targetHeight)
+    canvasContext.drawImage(decodedSource, 0, 0, sourceWidth, sourceHeight)
     if (typeof decodedSource.close === 'function') decodedSource.close()
 
     const compressedBlob = await new Promise((resolveBlob) => {
-      canvasElement.toBlob(resolveBlob, 'image/webp', quality)
+      canvasElement.toBlob(resolveBlob, 'image/webp', 0.92)
     })
 
     if (!compressedBlob || compressedBlob.size >= sourceFile.size) {
