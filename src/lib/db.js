@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { parseProductImages } from '@/utils/image'
+import { parseProductImages, compressImageBeforeUpload } from '@/utils/image'
 
 export async function listProducts() {
   if (!supabase) return { data: [], error: 'Supabase no configurado' }
@@ -359,10 +359,11 @@ export async function deleteGallery(id) {
 export async function uploadImage(file) {
   if (!file) return { error: 'No se seleccionó ningún archivo' }
 
-  // 1. Intentar subir mediante el proxy local (/api/upload -> x02.me sin bloqueo de CORS)
+  const uploadFile = await compressImageBeforeUpload(file)
+
   try {
     const form = new FormData()
-    form.append('file', file)
+    form.append('file', uploadFile)
     const res = await fetch('/api/upload', {
       method: 'POST',
       body: form,
@@ -375,12 +376,11 @@ export async function uploadImage(file) {
     console.warn('Proxy /api/upload no disponible, intentando alternativas...', err)
   }
 
-  // 2. Intentar directamente a x02.me (por si está habilitado o fuera de navegador)
   const key = import.meta.env.VITE_X02 || 'af5094f4148e430a96985bfe1e47090e'
   if (key) {
     try {
       const form = new FormData()
-      form.append('file', file)
+      form.append('file', uploadFile)
       const res = await fetch('https://x02.me/api/upload', {
         method: 'POST',
         headers: { 'x-api-key': key },

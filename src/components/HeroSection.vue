@@ -47,7 +47,7 @@ const heroVideoSrc = computed(() => {
 const heroBg = computed(() => {
   if (hasVideo.value) return 'none'
   const imgUrl = hero.value.image || DEFAULT_HERO.image || '/img/banner.png'
-  const resolved = resolveImage(imgUrl)
+  const resolved = resolveImage(imgUrl, { width: 1600, quality: 85 })
   return `url('${resolved}'), url('/img/banner.png')`
 })
 </script>

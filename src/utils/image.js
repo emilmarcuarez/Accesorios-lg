@@ -83,15 +83,15 @@ export function parseProductImages(val) {
   return []
 }
 
-export function resolveImage(rawInput) {
+export function resolveRawImage(rawInput) {
   if (!rawInput) return ''
   if (Array.isArray(rawInput)) {
-    return resolveImage(rawInput[0])
+    return resolveRawImage(rawInput[0])
   }
   if (typeof rawInput === 'object' && rawInput !== null) {
-    if (rawInput.image) return resolveImage(rawInput.image)
-    if (Array.isArray(rawInput.images) && rawInput.images.length > 0) return resolveImage(rawInput.images[0])
-    if (Array.isArray(rawInput.options) && rawInput.options.length > 0) return resolveImage(rawInput.options[0].image)
+    if (rawInput.image) return resolveRawImage(rawInput.image)
+    if (Array.isArray(rawInput.images) && rawInput.images.length > 0) return resolveRawImage(rawInput.images[0])
+    if (Array.isArray(rawInput.options) && rawInput.options.length > 0) return resolveRawImage(rawInput.options[0].image)
   }
   if (typeof rawInput === 'string') {
     const trimmedUrl = rawInput.trim()
@@ -99,16 +99,16 @@ export function resolveImage(rawInput) {
     if (trimmedUrl.startsWith('{') && trimmedUrl.endsWith('}')) {
       try {
         const parsedValue = JSON.parse(trimmedUrl)
-        if (parsedValue.image) return resolveImage(parsedValue.image)
-        if (Array.isArray(parsedValue.images) && parsedValue.images.length > 0) return resolveImage(parsedValue.images[0])
-        if (Array.isArray(parsedValue.options) && parsedValue.options.length > 0) return resolveImage(parsedValue.options[0].image)
+        if (parsedValue.image) return resolveRawImage(parsedValue.image)
+        if (Array.isArray(parsedValue.images) && parsedValue.images.length > 0) return resolveRawImage(parsedValue.images[0])
+        if (Array.isArray(parsedValue.options) && parsedValue.options.length > 0) return resolveRawImage(parsedValue.options[0].image)
       } catch {}
     }
     if (trimmedUrl.startsWith('[') && trimmedUrl.endsWith(']')) {
       try {
         const parsedValue = JSON.parse(trimmedUrl)
         if (Array.isArray(parsedValue) && parsedValue.length > 0) {
-          return resolveImage(parsedValue[0])
+          return resolveRawImage(parsedValue[0])
         }
       } catch {}
     }
@@ -121,8 +121,30 @@ export function resolveImage(rawInput) {
   return ''
 }
 
+export function resolveImage(rawInput, imageOptions = {}) {
+  const directUrl = resolveRawImage(rawInput)
+  if (!directUrl) return ''
+  if (
+    directUrl.startsWith('/') ||
+    directUrl.startsWith('data:') ||
+    directUrl.startsWith('blob:') ||
+    directUrl.startsWith('https://wsrv.nl/')
+  ) {
+    return directUrl
+  }
+  if (!/^https?:\/\//i.test(directUrl)) {
+    return directUrl
+  }
+  if (/\.(mp4|webm|mov|m4v|ogg|svg|ico)(\?|$)/i.test(directUrl) || directUrl.includes('/hero-videos/')) {
+    return directUrl
+  }
+  const targetWidth = imageOptions.width || 800
+  const targetQuality = imageOptions.quality || 80
+  return `https://wsrv.nl/?url=${encodeURIComponent(directUrl)}&w=${targetWidth}&q=${targetQuality}&output=webp&we`
+}
+
 export async function waitForImageReady(imageUrl, maxAttempts = 8, delayMs = 700) {
-  const directUrl = resolveImage(imageUrl)
+  const directUrl = resolveRawImage(imageUrl)
   if (!directUrl) return false
 
   for (let attemptIndex = 0; attemptIndex < maxAttempts; attemptIndex++) {
@@ -139,4 +161,73 @@ export async function waitForImageReady(imageUrl, maxAttempts = 8, delayMs = 700
   }
 
   return false
+}
+
+export async function compressImageBeforeUpload(sourceFile, maxDimension = 1400, quality = 0.82) {
+  if (
+    !sourceFile ||
+    typeof document === 'undefined' ||
+    !sourceFile.type?.startsWith('image/') ||
+    sourceFile.type === 'image/gif' ||
+    sourceFile.type === 'image/svg+xml' ||
+    sourceFile.size <= 150 * 1024
+  ) {
+    return sourceFile
+  }
+
+  try {
+    let decodedSource = null
+    let sourceWidth = 0
+    let sourceHeight = 0
+
+    if (typeof createImageBitmap === 'function') {
+      decodedSource = await createImageBitmap(sourceFile)
+      sourceWidth = decodedSource.width
+      sourceHeight = decodedSource.height
+    } else {
+      const objectUrl = URL.createObjectURL(sourceFile)
+      try {
+        decodedSource = await new Promise((resolveImageLoad, rejectImageLoad) => {
+          const tempImage = new Image()
+          tempImage.onload = () => resolveImageLoad(tempImage)
+          tempImage.onerror = rejectImageLoad
+          tempImage.src = objectUrl
+        })
+        sourceWidth = decodedSource.naturalWidth || decodedSource.width
+        sourceHeight = decodedSource.naturalHeight || decodedSource.height
+      } finally {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
+
+    const maxCurrentSide = Math.max(sourceWidth, sourceHeight)
+    const scaleFactor = maxCurrentSide > maxDimension ? maxDimension / maxCurrentSide : 1
+    const targetWidth = Math.max(1, Math.round(sourceWidth * scaleFactor))
+    const targetHeight = Math.max(1, Math.round(sourceHeight * scaleFactor))
+
+    const canvasElement = document.createElement('canvas')
+    canvasElement.width = targetWidth
+    canvasElement.height = targetHeight
+    const canvasContext = canvasElement.getContext('2d')
+    if (!canvasContext) {
+      if (typeof decodedSource.close === 'function') decodedSource.close()
+      return sourceFile
+    }
+
+    canvasContext.drawImage(decodedSource, 0, 0, targetWidth, targetHeight)
+    if (typeof decodedSource.close === 'function') decodedSource.close()
+
+    const compressedBlob = await new Promise((resolveBlob) => {
+      canvasElement.toBlob(resolveBlob, 'image/webp', quality)
+    })
+
+    if (!compressedBlob || compressedBlob.size >= sourceFile.size) {
+      return sourceFile
+    }
+
+    const baseName = sourceFile.name.replace(/\.[^/.]+$/, '') || 'imagen'
+    return new File([compressedBlob], `${baseName}.webp`, { type: 'image/webp' })
+  } catch {
+    return sourceFile
+  }
 }
