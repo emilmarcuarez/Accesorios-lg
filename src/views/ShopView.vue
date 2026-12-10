@@ -3,8 +3,10 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCatalogStore } from '@/store/catalog'
 import { resolveImage } from '@/utils/image'
+import { buildSearchSuggestions, normalizeSearchText } from '@/utils/search'
 import ProductCard from '@/components/ProductCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import SearchAutocompleteDropdown from '@/components/SearchAutocompleteDropdown.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,6 +14,8 @@ const catalog = useCatalogStore()
 
 // Estados reactivos de filtros y búsqueda
 const searchQuery = ref('')
+const shopSearchOpen = ref(false)
+const shopActiveIndex = ref(-1)
 const selectedCategory = ref('all')
 const quickFilter = ref('all') // 'all' | 'offers' | 'new' | 'stock' | 'featured'
 const sortBy = ref('featured') // 'featured' | 'price-asc' | 'price-desc' | 'newest' | 'discount' | 'name-asc'
@@ -214,6 +218,71 @@ function handleCircleClick(item) {
   }
 }
 
+const shopSuggestions = computed(() =>
+  buildSearchSuggestions(catalog.products, catalog.categories, searchQuery.value, 6, 3),
+)
+
+const showShopSuggestions = computed(
+  () => shopSearchOpen.value && searchQuery.value.trim().length > 0,
+)
+
+watch(searchQuery, () => {
+  shopActiveIndex.value = -1
+})
+
+function handleShopSearchFocus() {
+  shopSearchOpen.value = true
+}
+
+function handleShopSearchBlur() {
+  shopSearchOpen.value = false
+  shopActiveIndex.value = -1
+}
+
+function handleShopProductSelect(productItem) {
+  shopSearchOpen.value = false
+  shopActiveIndex.value = -1
+  router.push(`/producto/${productItem.id}`)
+}
+
+function handleShopCategorySelect(categoryItem) {
+  shopSearchOpen.value = false
+  shopActiveIndex.value = -1
+  searchQuery.value = ''
+  selectCategory(categoryItem.slug)
+}
+
+function handleShopSearchKeydown(keyboardEvent) {
+  const suggestedProducts = shopSuggestions.value.products
+  if (keyboardEvent.key === 'Escape') {
+    shopSearchOpen.value = false
+    shopActiveIndex.value = -1
+    return
+  }
+  if (!showShopSuggestions.value || suggestedProducts.length === 0) {
+    return
+  }
+  if (keyboardEvent.key === 'ArrowDown') {
+    keyboardEvent.preventDefault()
+    shopActiveIndex.value =
+      shopActiveIndex.value < suggestedProducts.length - 1
+        ? shopActiveIndex.value + 1
+        : 0
+  } else if (keyboardEvent.key === 'ArrowUp') {
+    keyboardEvent.preventDefault()
+    shopActiveIndex.value =
+      shopActiveIndex.value > 0
+        ? shopActiveIndex.value - 1
+        : suggestedProducts.length - 1
+  } else if (keyboardEvent.key === 'Enter' && shopActiveIndex.value >= 0) {
+    keyboardEvent.preventDefault()
+    const selectedProduct = suggestedProducts[shopActiveIndex.value]
+    if (selectedProduct) {
+      handleShopProductSelect(selectedProduct)
+    }
+  }
+}
+
 // Filtrado dinámico integral
 const filteredProducts = computed(() => {
   let list = (catalog.products || []).filter((p) => (Number(p.stock) || 0) > 0)
@@ -227,14 +296,14 @@ const filteredProducts = computed(() => {
     )
   }
 
-  // 2. Filtro por buscador
-  const q = searchQuery.value.trim().toLowerCase()
-  if (q) {
+  const normalizedSearch = normalizeSearchText(searchQuery.value)
+  if (normalizedSearch) {
     list = list.filter(
-      (p) =>
-        (p.name && p.name.toLowerCase().includes(q)) ||
-        (p.categoryName && p.categoryName.toLowerCase().includes(q)) ||
-        (p.category && p.category.toLowerCase().includes(q)),
+      (productItem) =>
+        normalizeSearchText(productItem.name).includes(normalizedSearch) ||
+        normalizeSearchText(productItem.categoryName).includes(normalizedSearch) ||
+        normalizeSearchText(productItem.category).includes(normalizedSearch) ||
+        normalizeSearchText(productItem.description).includes(normalizedSearch),
     )
   }
 
@@ -555,27 +624,41 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Barra Derecha: Buscador Minimalista y Conteo -->
         <div class="bar-right">
           <div class="bar-search-box">
-            <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
             <input
               v-model="searchQuery"
               type="text"
-              placeholder="Buscar joyas..."
+              placeholder="Buscar joyas, anillos, pulseras..."
               class="bar-search-input"
+              autocomplete="off"
+              @focus="handleShopSearchFocus"
+              @blur="handleShopSearchBlur"
+              @keydown="handleShopSearchKeydown"
             />
             <button
               v-if="searchQuery"
               type="button"
               class="clear-ico-btn"
+              aria-label="Limpiar búsqueda"
               @click="searchQuery = ''"
             >
               ✕
             </button>
+            <SearchAutocompleteDropdown
+              :visible="showShopSuggestions"
+              :query="searchQuery"
+              :products="shopSuggestions.products"
+              :categories="shopSuggestions.categories"
+              :active-index="shopActiveIndex"
+              :show-view-all="false"
+              @select-product="handleShopProductSelect"
+              @select-category="handleShopCategorySelect"
+            />
           </div>
 
           <span class="prods-counter">
@@ -1419,35 +1502,42 @@ onUnmounted(() => {
 
 .search-ico {
   position: absolute;
-  left: 10px;
-  color: #888888;
+  left: 14px;
+  color: #111111;
   pointer-events: none;
 }
 
 .bar-search-input {
-  border: 1px solid #dedede;
-  border-radius: 4px;
-  padding: 6px 26px 6px 30px;
-  font-size: 12px;
-  width: 160px;
+  border: 1.5px solid #222222;
+  border-radius: 0;
+  padding: 11px 36px 11px 42px;
+  font-size: 14px;
+  width: 280px;
   outline: none;
-  background: #ffffff;
+  background: #fafafa;
   color: #111111;
   transition: all 0.2s ease;
 }
 
+.bar-search-input::placeholder {
+  color: #6b7280;
+}
+
 .bar-search-input:focus {
   border-color: #111111;
-  width: 210px;
+  box-shadow: 0 0 0 1px #111111;
+  background: #ffffff;
+  width: 340px;
 }
 
 .clear-ico-btn {
   position: absolute;
-  right: 6px;
+  right: 10px;
   background: none;
   border: none;
-  font-size: 10px;
-  color: #999999;
+  padding: 4px;
+  font-size: 13px;
+  color: #444444;
   cursor: pointer;
 }
 
@@ -1964,12 +2054,19 @@ onUnmounted(() => {
   .bar-right {
     width: 100%;
     justify-content: space-between;
+    gap: 12px;
   }
   .bar-search-input {
+    width: 100%;
+    font-size: 16px;
+    padding: 12px 38px 12px 42px;
+  }
+  .bar-search-input:focus {
     width: 100%;
   }
   .bar-search-box {
     flex: 1;
+    width: 100%;
   }
 }
 

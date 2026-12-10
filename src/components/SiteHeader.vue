@@ -6,7 +6,10 @@ import { useAuthStore } from '@/store/auth'
 import { useFavoritesStore } from '@/store/favorites'
 import { useSettingsStore } from '@/store/settings'
 import { useCurrencyStore } from '@/store/currency'
+import { useCatalogStore } from '@/store/catalog'
+import { buildSearchSuggestions } from '@/utils/search'
 import AppIcon from '@/components/AppIcon.vue'
+import SearchAutocompleteDropdown from '@/components/SearchAutocompleteDropdown.vue'
 import { STORE } from '@/config'
 import { formatPrice } from '@/utils/format'
 
@@ -15,10 +18,13 @@ const auth = useAuthStore()
 const favorites = useFavoritesStore()
 const settings = useSettingsStore()
 const currency = useCurrencyStore()
+const catalog = useCatalogStore()
 const router = useRouter()
 const route = useRoute()
 const menuOpen = ref(false)
 const query = ref('')
+const searchOpen = ref(false)
+const activeSuggestionIndex = ref(-1)
 
 const isShopPage = computed(() => {
   return route.path === '/tienda' || route.path.startsWith('/tienda/')
@@ -71,8 +77,81 @@ const navLinks = [
   { label: 'Contactos', to: '/contactos' },
 ]
 
+const searchSuggestions = computed(() =>
+  buildSearchSuggestions(catalog.products, catalog.categories, query.value, 6, 3),
+)
+
+const showSuggestionsDropdown = computed(
+  () => searchOpen.value && query.value.trim().length > 0,
+)
+
+watch(query, () => {
+  activeSuggestionIndex.value = -1
+})
+
+function handleSearchFocus() {
+  searchOpen.value = true
+  if (!catalog.loaded && !catalog.loading) {
+    catalog.fetch()
+  }
+}
+
+function handleSearchBlur() {
+  searchOpen.value = false
+  activeSuggestionIndex.value = -1
+}
+
+function selectSuggestedProduct(productItem) {
+  searchOpen.value = false
+  activeSuggestionIndex.value = -1
+  query.value = ''
+  menuOpen.value = false
+  router.push(`/producto/${productItem.id}`)
+}
+
+function selectSuggestedCategory(categoryItem) {
+  searchOpen.value = false
+  activeSuggestionIndex.value = -1
+  query.value = ''
+  menuOpen.value = false
+  router.push(`/tienda/${categoryItem.slug}`)
+}
+
+function handleSearchKeydown(keyboardEvent) {
+  const suggestedProducts = searchSuggestions.value.products
+  if (keyboardEvent.key === 'Escape') {
+    searchOpen.value = false
+    activeSuggestionIndex.value = -1
+    return
+  }
+  if (!showSuggestionsDropdown.value || suggestedProducts.length === 0) {
+    return
+  }
+  if (keyboardEvent.key === 'ArrowDown') {
+    keyboardEvent.preventDefault()
+    activeSuggestionIndex.value =
+      activeSuggestionIndex.value < suggestedProducts.length - 1
+        ? activeSuggestionIndex.value + 1
+        : 0
+  } else if (keyboardEvent.key === 'ArrowUp') {
+    keyboardEvent.preventDefault()
+    activeSuggestionIndex.value =
+      activeSuggestionIndex.value > 0
+        ? activeSuggestionIndex.value - 1
+        : suggestedProducts.length - 1
+  } else if (keyboardEvent.key === 'Enter' && activeSuggestionIndex.value >= 0) {
+    keyboardEvent.preventDefault()
+    const selectedProduct = suggestedProducts[activeSuggestionIndex.value]
+    if (selectedProduct) {
+      selectSuggestedProduct(selectedProduct)
+    }
+  }
+}
+
 function submitSearch() {
   const value = query.value.trim()
+  searchOpen.value = false
+  activeSuggestionIndex.value = -1
   router.push({ path: '/tienda', query: value ? { q: value } : {} })
   query.value = ''
   menuOpen.value = false
@@ -130,7 +209,25 @@ function goFavorites() {
 
         <form v-if="!isShopPage" class="search" @submit.prevent="submitSearch">
           <AppIcon name="search" :size="18" />
-          <input v-model="query" type="text" placeholder="Buscar..." />
+          <input
+            v-model="query"
+            type="text"
+            placeholder="Buscar..."
+            autocomplete="off"
+            @focus="handleSearchFocus"
+            @blur="handleSearchBlur"
+            @keydown="handleSearchKeydown"
+          />
+          <SearchAutocompleteDropdown
+            :visible="showSuggestionsDropdown"
+            :query="query"
+            :products="searchSuggestions.products"
+            :categories="searchSuggestions.categories"
+            :active-index="activeSuggestionIndex"
+            @select-product="selectSuggestedProduct"
+            @select-category="selectSuggestedCategory"
+            @view-all="submitSearch"
+          />
         </form>
         <div v-else class="search-spacer"></div>
 
@@ -163,7 +260,25 @@ function goFavorites() {
         </router-link>
         <form v-if="!isShopPage" class="search search-mobile" @submit.prevent="submitSearch">
           <AppIcon name="search" :size="18" />
-          <input v-model="query" type="text" placeholder="Buscar..." />
+          <input
+            v-model="query"
+            type="text"
+            placeholder="Buscar..."
+            autocomplete="off"
+            @focus="handleSearchFocus"
+            @blur="handleSearchBlur"
+            @keydown="handleSearchKeydown"
+          />
+          <SearchAutocompleteDropdown
+            :visible="showSuggestionsDropdown"
+            :query="query"
+            :products="searchSuggestions.products"
+            :categories="searchSuggestions.categories"
+            :active-index="activeSuggestionIndex"
+            @select-product="selectSuggestedProduct"
+            @select-category="selectSuggestedCategory"
+            @view-all="submitSearch"
+          />
         </form>
         <div v-else class="mobile-spacer"></div>
         <div class="mobile-actions">
@@ -358,6 +473,7 @@ function goFavorites() {
 }
 
 .search {
+  position: relative;
   flex: 1;
   max-width: 520px;
   display: flex;
