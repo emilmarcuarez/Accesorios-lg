@@ -61,17 +61,17 @@ export const useCartStore = defineStore('cart', {
       this.drawerOpen = typeof open === 'boolean' ? open : !this.drawerOpen
     },
     add(product, qty = 1, selectedOption = null) {
-      // Determinar si es un producto mÃºltiple
+      // Determinar si es un producto múltiple
       const isMultiple = Boolean(product.isMultiple ?? (product.hasOptions && selectedOption?.isMultiple))
 
-      // Si no se pasÃ³ selectedOption pero el producto tiene opciones/fotos, tomar la primera por defecto
+      // Si no se pasó selectedOption pero el producto tiene opciones/fotos, tomar la primera por defecto
       let opt = selectedOption
       if (!opt && product.options && product.options.length > 0) {
         opt = product.options[0]
       } else if (!opt && product.images && product.images.length > 1) {
         opt = {
           id: 'opt_1',
-          name: 'OpciÃ³n 1',
+          name: 'Opción 1',
           image: product.images[0],
           stock: product.stock,
           isMultiple: false,
@@ -197,7 +197,7 @@ export const useCartStore = defineStore('cart', {
     },
     async applyCoupon(code) {
       const clean = (code || '').trim().toUpperCase()
-      if (!clean) return { error: 'Ingresa un cÃ³digo' }
+      if (!clean) return { error: 'Ingresa un código' }
 
       await checkAndDeactivateExpiredCoupons()
 
@@ -210,8 +210,8 @@ export const useCartStore = defineStore('cart', {
       const found = (couponsRes.data || []).find(
         (c) => c.code.toUpperCase() === clean,
       )
-      if (!found) return { error: 'CupÃ³n no encontrado' }
-      if (!found.active) return { error: 'Este cupÃ³n se encuentra inactivo o vencido' }
+      if (!found) return { error: 'Cupón no encontrado' }
+      if (!found.active) return { error: 'Este cupón se encuentra inactivo o vencido' }
 
       const rule = rules[clean] || {}
       const now = new Date()
@@ -220,7 +220,7 @@ export const useCartStore = defineStore('cart', {
         const expDate = new Date(rule.expires_at)
         if (!isNaN(expDate.getTime()) && now.getTime() > expDate.getTime()) {
           await updateCoupon(found.id, { active: false })
-          return { error: 'Este cupÃ³n ha vencido y ya no estÃ¡ disponible' }
+          return { error: 'Este cupón ha vencido y ya no está disponible' }
         }
       }
 
@@ -229,7 +229,7 @@ export const useCartStore = defineStore('cart', {
       if (rule.total_usage_limit && Number(rule.total_usage_limit) > 0) {
         if (totalUsed >= Number(rule.total_usage_limit)) {
           await updateCoupon(found.id, { active: false })
-          return { error: 'Este cupÃ³n ha alcanzado el lÃ­mite mÃ¡ximo de usos' }
+          return { error: 'Este cupón ha alcanzado el límite máximo de usos' }
         }
       }
 
@@ -238,7 +238,7 @@ export const useCartStore = defineStore('cart', {
       if (userKey && rule.max_uses_per_user && Number(rule.max_uses_per_user) > 0) {
         const userUsed = codeUsages[userKey] || 0
         if (userUsed >= Number(rule.max_uses_per_user)) {
-          return { error: `Ya has utilizado este cupÃ³n el mÃ¡ximo permitido (${rule.max_uses_per_user} vez/veces)` }
+          return { error: `Ya has utilizado este cupón el máximo permitido (${rule.max_uses_per_user} vez/veces)` }
         }
       }
 
@@ -267,7 +267,7 @@ export const useCartStore = defineStore('cart', {
           ? `    Descuento: -${item.discount}% (Reg: ${formatPrice(origPrice)})\n`
           : ''
         const optLine = item.optionName
-          ? `    *OpciÃ³n seleccionada:* ${item.optionName}\n`
+          ? `    *Opción seleccionada:* ${item.optionName}\n`
           : ''
         const link = item.id ? `${origin}/producto/${item.id}` : ''
         const linkLine = link ? `    Ver producto: ${link}` : ''
@@ -295,8 +295,8 @@ export const useCartStore = defineStore('cart', {
 
       const couponLines = this.coupon
         ? [
-            `CupÃ³n: ${this.coupon.code} (-${this.coupon.discount}%)`,
-            `Descuento cupÃ³n: -${formatPrice(this.discountAmount)} (Bs. ${currency.formatBsNum(this.discountAmount)})`,
+            `Cupón: ${this.coupon.code} (-${this.coupon.discount}%)`,
+            `Descuento cupón: -${formatPrice(this.discountAmount)} (Bs. ${currency.formatBsNum(this.discountAmount)})`,
             divider,
           ]
         : []
@@ -323,8 +323,8 @@ export const useCartStore = defineStore('cart', {
         ...couponLines,
         ...savingsLines,
         `*TOTAL A PAGAR:*`,
-        `ðŸ‘‰ *USD: ${this.formattedTotal}*`,
-        `ðŸ‘‰ *BOLÃVARES (Bs.): Bs. ${totalBs}*`,
+        `*USD: ${this.formattedTotal}*`,
+        `*BOLÍVARES (Bs.): Bs. ${totalBs}*`,
         divider,
         `_(Monto en Bs. calculado a la tasa oficial BCV: ${formattedRate} / USD)_`,
         '_Gracias por confiar en nosotros_',
@@ -453,7 +453,7 @@ export const useCartStore = defineStore('cart', {
             (hasDiscount ? Math.round(((orig - price) / orig) * 100) : 0)
 
           const optSub = item.optionName || item.option_name
-            ? `<div style="font-size: 11px; color: #c92a54; font-weight: 600; margin-top: 2px;">OpciÃ³n: ${item.optionName || item.option_name}</div>`
+            ? `<div style="font-size: 11px; color: #8a8a90; font-weight: 500; margin-top: 2px; letter-spacing: 0.3px;">Opción: ${item.optionName || item.option_name}</div>`
             : ''
 
           return `
@@ -469,7 +469,7 @@ export const useCartStore = defineStore('cart', {
               ${
                 discPercent > 0
                   ? `<span class="disc-badge">-${discPercent}%</span>`
-                  : `<span class="muted">â€”</span>`
+                  : `<span class="muted">—</span>`
               }
             </td>
             <td class="amount price-col">${formatPrice(price)}</td>
@@ -489,26 +489,24 @@ export const useCartStore = defineStore('cart', {
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-        color: #2e2629;
-        background: #fdfbfb;
-        padding: 40px 20px;
+        font-family: 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+        color: #1c1c1e;
+        background: #ffffff;
+        padding: 36px 20px;
         line-height: 1.5;
       }
       .wrap {
         max-width: 720px;
         margin: 0 auto;
         background: #ffffff;
-        border: 1px solid #f1e2e6;
-        border-radius: 16px;
-        padding: 40px 45px;
-        box-shadow: 0 4px 20px rgba(184, 80, 112, 0.06);
+        border: 1px solid #e4e4e7;
+        padding: 42px 46px;
       }
       .head {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        border-bottom: 2px solid #fce8ed;
+        border-bottom: 1px solid #111111;
         padding-bottom: 24px;
         margin-bottom: 28px;
       }
@@ -525,61 +523,64 @@ export const useCartStore = defineStore('cart', {
       .brand {
         font-family: Georgia, 'Times New Roman', serif;
         font-size: 30px;
-        font-weight: 700;
-        color: #c92a54;
-        letter-spacing: -0.5px;
+        font-weight: 400;
+        color: #111111;
+        letter-spacing: 0.5px;
         line-height: 1.1;
       }
       .brand-sub {
-        font-size: 11px;
-        letter-spacing: 2.5px;
+        font-size: 10px;
+        letter-spacing: 3px;
         text-transform: uppercase;
-        color: #9c878e;
-        margin-top: 4px;
+        color: #8a8a90;
+        margin-top: 5px;
         display: block;
       }
       .invoice-meta {
         text-align: right;
       }
       .invoice-title {
-        font-size: 15px;
-        font-weight: 800;
-        letter-spacing: 1.5px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 3px;
         text-transform: uppercase;
-        color: #c92a54;
-        margin-bottom: 4px;
+        color: #6b6b70;
+        margin-bottom: 6px;
       }
       .invoice-num {
-        font-size: 17px;
-        font-weight: 700;
-        color: #2e2629;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 24px;
+        font-weight: 400;
+        color: #111111;
+        letter-spacing: 1px;
       }
       .invoice-date {
-        font-size: 13px;
-        color: #7d666e;
+        font-size: 12px;
+        color: #8a8a90;
         margin-top: 4px;
+        letter-spacing: 0.5px;
       }
       .info-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 20px;
-        background: #fff8f9;
-        border: 1px solid #fce8ed;
-        border-radius: 12px;
-        padding: 16px 20px;
-        margin-bottom: 28px;
+        gap: 24px;
+        background: #fafafa;
+        border: 1px solid #ececee;
+        padding: 18px 22px;
+        margin-bottom: 30px;
         font-size: 13px;
       }
       .info-block strong {
         display: block;
-        font-size: 11px;
+        font-size: 10px;
+        font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.8px;
-        color: #c92a54;
-        margin-bottom: 4px;
+        letter-spacing: 2px;
+        color: #111111;
+        margin-bottom: 6px;
       }
       .info-block p {
-        color: #4a3a41;
+        color: #48484d;
       }
       table {
         width: 100%;
@@ -588,22 +589,23 @@ export const useCartStore = defineStore('cart', {
       }
       th {
         text-align: left;
-        font-size: 11px;
-        letter-spacing: 0.08em;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
         text-transform: uppercase;
-        color: #8c767e;
+        color: #6b6b70;
         padding: 12px 10px;
-        border-bottom: 2px solid #fce8ed;
+        border-bottom: 1px solid #111111;
         white-space: nowrap;
       }
       td {
-        padding: 14px 10px;
-        border-bottom: 1px solid #fbf0f3;
+        padding: 15px 10px;
+        border-bottom: 1px solid #efeff1;
         font-size: 13.5px;
         vertical-align: middle;
       }
       .product {
-        color: #2e2629;
+        color: #1c1c1e;
         max-width: 220px;
       }
       .q, .amount, .disc-col {
@@ -613,30 +615,29 @@ export const useCartStore = defineStore('cart', {
         text-align: center;
       }
       .muted {
-        color: #9c878e;
+        color: #9a9aa0;
       }
       .crossed {
         text-decoration: line-through;
-        color: #b09ba2;
+        color: #aaaaae;
         font-size: 12px;
       }
       .disc-badge {
         display: inline-block;
         padding: 2px 7px;
-        border-radius: 6px;
-        background: #fff0f3;
-        color: #c92a54;
+        background: #f4f4f5;
+        color: #3a3a3f;
         font-size: 11px;
-        font-weight: 700;
-        border: 1px solid #fed7e2;
+        font-weight: 600;
+        border: 1px solid #e0e0e3;
       }
       .price-col {
-        font-weight: 600;
-        color: #2e2629;
+        font-weight: 500;
+        color: #1c1c1e;
       }
       .line-total {
-        font-weight: 700;
-        color: #2e2629;
+        font-weight: 600;
+        color: #111111;
       }
       .totals-area {
         display: flex;
@@ -644,74 +645,82 @@ export const useCartStore = defineStore('cart', {
         margin-top: 10px;
       }
       .totals-box {
-        width: 320px;
-        background: #fff8f9;
-        border: 1px solid #fce8ed;
-        border-radius: 12px;
-        padding: 18px 20px;
+        width: 330px;
+        background: #fafafa;
+        border: 1px solid #ececee;
+        padding: 20px 22px;
       }
       .tot-row {
         display: flex;
         justify-content: space-between;
-        font-size: 13.5px;
-        color: #5f4c54;
+        font-size: 13px;
+        color: #55555a;
         margin-bottom: 9px;
       }
       .tot-row.disc {
-        color: #c92a54;
+        color: #3a3a3f;
         font-weight: 600;
       }
       .tot-row.grand-total {
         margin-top: 12px;
-        padding-top: 12px;
-        border-top: 2px dashed #f5cbd5;
-        font-size: 17px;
-        font-weight: 800;
-        color: #2e2629;
+        padding-top: 14px;
+        border-top: 1px solid #111111;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: #111111;
         align-items: center;
       }
       .tot-row.grand-total .amount {
-        font-size: 20px;
-        color: #c92a54;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 24px;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: #111111;
       }
       .savings-banner {
-        background: linear-gradient(135deg, #fff0f3 0%, #ffe3ea 100%);
-        border: 1px solid #fccfd8;
-        border-radius: 10px;
+        background: #fafafa;
+        border: 1px solid #ececee;
+        border-left: 3px solid #111111;
         padding: 12px 16px;
         margin-top: 22px;
         display: flex;
         align-items: center;
         gap: 10px;
-        color: #b3264b;
-        font-weight: 700;
-        font-size: 13.5px;
+        color: #3a3a3f;
+        font-size: 13px;
       }
       .foot-notes {
-        margin-top: 32px;
+        margin-top: 34px;
         padding-top: 20px;
-        border-top: 1px solid #fce8ed;
+        border-top: 1px solid #e4e4e7;
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 20px;
+        gap: 24px;
         font-size: 12px;
-        color: #7d666e;
+        color: #6b6b70;
       }
       .foot-notes strong {
         display: block;
-        color: #3d2a31;
-        margin-bottom: 3px;
-        font-size: 12px;
+        color: #111111;
+        margin-bottom: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        text-transform: uppercase;
       }
       .thank-you {
-        margin-top: 26px;
+        margin-top: 28px;
         text-align: center;
-        font-size: 12.5px;
-        color: #9c878e;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-style: italic;
+        font-size: 13px;
+        color: #8a8a90;
       }
       @media print {
         body { background: #fff; padding: 0; }
-        .wrap { border: none; box-shadow: none; padding: 15px; }
+        .wrap { border: none; padding: 15px; }
       }
     </style>
   </head>
@@ -722,7 +731,7 @@ export const useCartStore = defineStore('cart', {
           <img src="${logoUrl}" class="brand-logo" alt="${STORE.name}" />
           <div>
             <div class="brand">${STORE.name}</div>
-            <span class="brand-sub">Accesorios &amp; JoyerÃ­a Fina</span>
+            <span class="brand-sub">Accesorios &amp; Joyería Fina</span>
           </div>
         </div>
         <div class="invoice-meta">
@@ -780,7 +789,7 @@ export const useCartStore = defineStore('cart', {
           ${
             couponDisc > 0
               ? `<div class="tot-row disc">
-                  <span>CupÃ³n ${couponCode} (-${couponDiscountPct}%)</span>
+                  <span>Cupón ${couponCode} (-${couponDiscountPct}%)</span>
                   <span>-${formatPrice(couponDisc)}</span>
                 </div>`
               : ''
@@ -791,11 +800,11 @@ export const useCartStore = defineStore('cart', {
           </div>
           ${
             currency.effectiveRate
-              ? `<div class="tot-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #f1e2e6; font-size: 15px; font-weight: 700; color: #b83253;">
-                  <span>Total en BolÃ­vares (Bs.)</span>
+              ? `<div class="tot-row" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e4e4e7; font-size: 14px; font-weight: 600; color: #1c1c1e;">
+                  <span>Total en Bolívares (Bs.)</span>
                   <span>Bs. ${currency.formatBsNum(finalTotal)}</span>
                 </div>
-                <div style="font-size: 11px; color: #888; text-align: right; margin-top: 3px;">
+                <div style="font-size: 11px; color: #8a8a90; text-align: right; margin-top: 3px;">
                   Tasa oficial BCV aplicada: ${currency.formattedRate} / USD
                 </div>`
               : ''
@@ -806,24 +815,24 @@ export const useCartStore = defineStore('cart', {
       ${
         totalSavings > 0
           ? `<div class="savings-banner">
-              <span>ðŸŽ‰</span>
-              <span>Â¡Felicidades! Ahorraste un total de <strong>${formatPrice(totalSavings)}</strong> en esta orden gracias a nuestras promociones y descuentos.</span>
+              <span>🎉</span>
+              <span>¡Felicidades! Ahorraste un total de <strong>${formatPrice(totalSavings)}</strong> en esta orden gracias a nuestras promociones y descuentos.</span>
             </div>`
           : ''
       }
 
       <div class="foot-notes">
         <div>
-          <strong>MÃ©todos de Pago:</strong>
-          <p>Pago MÃ³vil, Zelle, Transferencias bancarias nacionales, Efectivo en USD y Euros.</p>
+          <strong>Métodos de Pago:</strong>
+          <p>Pago Móvil, Zelle, Transferencias bancarias nacionales, Efectivo en USD y Euros.</p>
         </div>
         <div>
-          <strong>AtenciÃ³n &amp; Soporte:</strong>
-          <p>EscrÃ­benos a WhatsApp (+${STORE.whatsapp}) para confirmar tu pago y coordinar tu entrega.</p>
+          <strong>Atención &amp; Soporte:</strong>
+          <p>Escríbenos a WhatsApp (+${STORE.whatsapp}) para confirmar tu pago y coordinar tu entrega.</p>
         </div>
       </div>
 
-      <p class="thank-you">Gracias por elegir ${STORE.name} Accesorios Â· Hecho con amor</p>
+      <p class="thank-you">Gracias por elegir ${STORE.name} Accesorios · Hecho con amor</p>
     </div>
   </body>
 </html>`
