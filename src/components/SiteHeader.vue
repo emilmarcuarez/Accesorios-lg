@@ -568,25 +568,34 @@ function goFavorites() {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
   }
   .mobile-inner {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 12px;
-    padding-top: 12px;
+    column-gap: 8px;
+    row-gap: 10px;
+    padding-top: 10px;
     padding-bottom: 12px;
   }
+  .mobile-inner > .icon-btn {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
   .brand-mobile .brand-logo {
-    height: 36px;
+    height: 52px;
   }
   .search-mobile {
     display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
     margin: 0;
     max-width: none;
-    flex: 1;
+    width: 100%;
     min-width: 0;
     background: #f7f7f8;
     border: 1px solid #e4e4e7;
     border-radius: 0;
-    padding: 8px 12px;
+    padding: 11px 14px;
   }
   .search-mobile:focus-within {
     border-color: #111111;
@@ -595,13 +604,22 @@ function goFavorites() {
   }
   .search-mobile input {
     min-width: 0;
+    font-size: 16px;
+  }
+  .mobile-spacer {
+    display: none;
   }
   .brand-mobile {
-    flex: 0 0 auto;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
   }
   .mobile-actions {
+    grid-column: 3;
+    grid-row: 1;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 4px;
   }
   .mobile-bar .icon-btn {

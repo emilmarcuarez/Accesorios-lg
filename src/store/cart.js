@@ -20,6 +20,7 @@ export const useCartStore = defineStore('cart', {
     items: [],
     drawerOpen: false,
     coupon: null,
+    invoiceBusy: false,
   }),
   getters: {
     count: (state) => state.items.reduce((sum, item) => sum + item.qty, 0),
@@ -60,17 +61,17 @@ export const useCartStore = defineStore('cart', {
       this.drawerOpen = typeof open === 'boolean' ? open : !this.drawerOpen
     },
     add(product, qty = 1, selectedOption = null) {
-      // Determinar si es un producto múltiple
+      // Determinar si es un producto mÃºltiple
       const isMultiple = Boolean(product.isMultiple ?? (product.hasOptions && selectedOption?.isMultiple))
 
-      // Si no se pasó selectedOption pero el producto tiene opciones/fotos, tomar la primera por defecto
+      // Si no se pasÃ³ selectedOption pero el producto tiene opciones/fotos, tomar la primera por defecto
       let opt = selectedOption
       if (!opt && product.options && product.options.length > 0) {
         opt = product.options[0]
       } else if (!opt && product.images && product.images.length > 1) {
         opt = {
           id: 'opt_1',
-          name: 'Opción 1',
+          name: 'OpciÃ³n 1',
           image: product.images[0],
           stock: product.stock,
           isMultiple: false,
@@ -196,7 +197,7 @@ export const useCartStore = defineStore('cart', {
     },
     async applyCoupon(code) {
       const clean = (code || '').trim().toUpperCase()
-      if (!clean) return { error: 'Ingresa un código' }
+      if (!clean) return { error: 'Ingresa un cÃ³digo' }
 
       await checkAndDeactivateExpiredCoupons()
 
@@ -209,8 +210,8 @@ export const useCartStore = defineStore('cart', {
       const found = (couponsRes.data || []).find(
         (c) => c.code.toUpperCase() === clean,
       )
-      if (!found) return { error: 'Cupón no encontrado' }
-      if (!found.active) return { error: 'Este cupón se encuentra inactivo o vencido' }
+      if (!found) return { error: 'CupÃ³n no encontrado' }
+      if (!found.active) return { error: 'Este cupÃ³n se encuentra inactivo o vencido' }
 
       const rule = rules[clean] || {}
       const now = new Date()
@@ -219,7 +220,7 @@ export const useCartStore = defineStore('cart', {
         const expDate = new Date(rule.expires_at)
         if (!isNaN(expDate.getTime()) && now.getTime() > expDate.getTime()) {
           await updateCoupon(found.id, { active: false })
-          return { error: 'Este cupón ha vencido y ya no está disponible' }
+          return { error: 'Este cupÃ³n ha vencido y ya no estÃ¡ disponible' }
         }
       }
 
@@ -228,7 +229,7 @@ export const useCartStore = defineStore('cart', {
       if (rule.total_usage_limit && Number(rule.total_usage_limit) > 0) {
         if (totalUsed >= Number(rule.total_usage_limit)) {
           await updateCoupon(found.id, { active: false })
-          return { error: 'Este cupón ha alcanzado el límite máximo de usos' }
+          return { error: 'Este cupÃ³n ha alcanzado el lÃ­mite mÃ¡ximo de usos' }
         }
       }
 
@@ -237,7 +238,7 @@ export const useCartStore = defineStore('cart', {
       if (userKey && rule.max_uses_per_user && Number(rule.max_uses_per_user) > 0) {
         const userUsed = codeUsages[userKey] || 0
         if (userUsed >= Number(rule.max_uses_per_user)) {
-          return { error: `Ya has utilizado este cupón el máximo permitido (${rule.max_uses_per_user} vez/veces)` }
+          return { error: `Ya has utilizado este cupÃ³n el mÃ¡ximo permitido (${rule.max_uses_per_user} vez/veces)` }
         }
       }
 
@@ -266,7 +267,7 @@ export const useCartStore = defineStore('cart', {
           ? `    Descuento: -${item.discount}% (Reg: ${formatPrice(origPrice)})\n`
           : ''
         const optLine = item.optionName
-          ? `    *Opción seleccionada:* ${item.optionName}\n`
+          ? `    *OpciÃ³n seleccionada:* ${item.optionName}\n`
           : ''
         const link = item.id ? `${origin}/producto/${item.id}` : ''
         const linkLine = link ? `    Ver producto: ${link}` : ''
@@ -294,8 +295,8 @@ export const useCartStore = defineStore('cart', {
 
       const couponLines = this.coupon
         ? [
-            `Cupón: ${this.coupon.code} (-${this.coupon.discount}%)`,
-            `Descuento cupón: -${formatPrice(this.discountAmount)} (Bs. ${currency.formatBsNum(this.discountAmount)})`,
+            `CupÃ³n: ${this.coupon.code} (-${this.coupon.discount}%)`,
+            `Descuento cupÃ³n: -${formatPrice(this.discountAmount)} (Bs. ${currency.formatBsNum(this.discountAmount)})`,
             divider,
           ]
         : []
@@ -322,8 +323,8 @@ export const useCartStore = defineStore('cart', {
         ...couponLines,
         ...savingsLines,
         `*TOTAL A PAGAR:*`,
-        `👉 *USD: ${this.formattedTotal}*`,
-        `👉 *BOLÍVARES (Bs.): Bs. ${totalBs}*`,
+        `ðŸ‘‰ *USD: ${this.formattedTotal}*`,
+        `ðŸ‘‰ *BOLÃVARES (Bs.): Bs. ${totalBs}*`,
         divider,
         `_(Monto en Bs. calculado a la tasa oficial BCV: ${formattedRate} / USD)_`,
         '_Gracias por confiar en nosotros_',
@@ -386,6 +387,7 @@ export const useCartStore = defineStore('cart', {
     },
     receiptHtml(customOrder = null) {
       const auth = useAuthStore()
+      const currency = useCurrencyStore()
       const isCustom = Boolean(customOrder)
       const items = isCustom ? customOrder.order_items || [] : this.items
       let fallbackSeq = '0001'
@@ -451,7 +453,7 @@ export const useCartStore = defineStore('cart', {
             (hasDiscount ? Math.round(((orig - price) / orig) * 100) : 0)
 
           const optSub = item.optionName || item.option_name
-            ? `<div style="font-size: 11px; color: #c92a54; font-weight: 600; margin-top: 2px;">Opción: ${item.optionName || item.option_name}</div>`
+            ? `<div style="font-size: 11px; color: #c92a54; font-weight: 600; margin-top: 2px;">OpciÃ³n: ${item.optionName || item.option_name}</div>`
             : ''
 
           return `
@@ -467,7 +469,7 @@ export const useCartStore = defineStore('cart', {
               ${
                 discPercent > 0
                   ? `<span class="disc-badge">-${discPercent}%</span>`
-                  : `<span class="muted">—</span>`
+                  : `<span class="muted">â€”</span>`
               }
             </td>
             <td class="amount price-col">${formatPrice(price)}</td>
@@ -720,7 +722,7 @@ export const useCartStore = defineStore('cart', {
           <img src="${logoUrl}" class="brand-logo" alt="${STORE.name}" />
           <div>
             <div class="brand">${STORE.name}</div>
-            <span class="brand-sub">Accesorios &amp; Joyería Fina</span>
+            <span class="brand-sub">Accesorios &amp; JoyerÃ­a Fina</span>
           </div>
         </div>
         <div class="invoice-meta">
@@ -778,7 +780,7 @@ export const useCartStore = defineStore('cart', {
           ${
             couponDisc > 0
               ? `<div class="tot-row disc">
-                  <span>Cupón ${couponCode} (-${couponDiscountPct}%)</span>
+                  <span>CupÃ³n ${couponCode} (-${couponDiscountPct}%)</span>
                   <span>-${formatPrice(couponDisc)}</span>
                 </div>`
               : ''
@@ -790,7 +792,7 @@ export const useCartStore = defineStore('cart', {
           ${
             currency.effectiveRate
               ? `<div class="tot-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #f1e2e6; font-size: 15px; font-weight: 700; color: #b83253;">
-                  <span>Total en Bolívares (Bs.)</span>
+                  <span>Total en BolÃ­vares (Bs.)</span>
                   <span>Bs. ${currency.formatBsNum(finalTotal)}</span>
                 </div>
                 <div style="font-size: 11px; color: #888; text-align: right; margin-top: 3px;">
@@ -804,85 +806,101 @@ export const useCartStore = defineStore('cart', {
       ${
         totalSavings > 0
           ? `<div class="savings-banner">
-              <span>🎉</span>
-              <span>¡Felicidades! Ahorraste un total de <strong>${formatPrice(totalSavings)}</strong> en esta orden gracias a nuestras promociones y descuentos.</span>
+              <span>ðŸŽ‰</span>
+              <span>Â¡Felicidades! Ahorraste un total de <strong>${formatPrice(totalSavings)}</strong> en esta orden gracias a nuestras promociones y descuentos.</span>
             </div>`
           : ''
       }
 
       <div class="foot-notes">
         <div>
-          <strong>Métodos de Pago:</strong>
-          <p>Pago Móvil, Zelle, Transferencias bancarias nacionales, Efectivo en USD y Euros.</p>
+          <strong>MÃ©todos de Pago:</strong>
+          <p>Pago MÃ³vil, Zelle, Transferencias bancarias nacionales, Efectivo en USD y Euros.</p>
         </div>
         <div>
-          <strong>Atención &amp; Soporte:</strong>
-          <p>Escríbenos a WhatsApp (+${STORE.whatsapp}) para confirmar tu pago y coordinar tu entrega.</p>
+          <strong>AtenciÃ³n &amp; Soporte:</strong>
+          <p>EscrÃ­benos a WhatsApp (+${STORE.whatsapp}) para confirmar tu pago y coordinar tu entrega.</p>
         </div>
       </div>
 
-      <p class="thank-you">Gracias por elegir ${STORE.name} Accesorios · Hecho con amor</p>
+      <p class="thank-you">Gracias por elegir ${STORE.name} Accesorios Â· Hecho con amor</p>
     </div>
   </body>
 </html>`
     },
-    printInvoice(customOrder = null) {
-      if (typeof document === 'undefined') return
+    async printInvoice(customOrder = null) {
+      if (typeof document === 'undefined' || this.invoiceBusy) return
+      this.invoiceBusy = true
       const invoiceHtml = this.receiptHtml(customOrder)
-      const previousFrame = document.getElementById('invoice-print-frame')
-      if (previousFrame) previousFrame.remove()
-      const printFrame = document.createElement('iframe')
-      printFrame.id = 'invoice-print-frame'
-      printFrame.setAttribute('aria-hidden', 'true')
-      printFrame.style.position = 'fixed'
-      printFrame.style.right = '0'
-      printFrame.style.bottom = '0'
-      printFrame.style.width = '0'
-      printFrame.style.height = '0'
-      printFrame.style.border = '0'
-      document.body.appendChild(printFrame)
-      const frameDocument = printFrame.contentWindow?.document
-      if (!frameDocument) {
-        this.downloadInvoiceFile(invoiceHtml)
-        return
-      }
-      frameDocument.open()
-      frameDocument.write(invoiceHtml)
-      frameDocument.close()
-      let printStarted = false
-      const triggerPrint = () => {
-        if (printStarted) return
-        printStarted = true
-        try {
-          printFrame.contentWindow.focus()
-          printFrame.contentWindow.print()
-        } catch {
-          this.downloadInvoiceFile(invoiceHtml)
+      const fileSuffix = customOrder ? String(customOrder.id).padStart(4, '0') : new Date().toISOString().slice(0, 10)
+      const pdfFileName = `Factura-${STORE.name}-${fileSuffix}.pdf`
+      let renderFrame = null
+      try {
+        const [html2canvasModule, jspdfModule] = await Promise.all([import('html2canvas'), import('jspdf')])
+        const html2canvas = html2canvasModule.default
+        const { jsPDF } = jspdfModule
+        renderFrame = document.createElement('iframe')
+        renderFrame.setAttribute('aria-hidden', 'true')
+        renderFrame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;'
+        document.body.appendChild(renderFrame)
+        await new Promise((resolveFrame) => {
+          renderFrame.onload = resolveFrame
+          renderFrame.srcdoc = invoiceHtml
+          setTimeout(resolveFrame, 4000)
+        })
+        const frameDocument = renderFrame.contentDocument
+        const pendingImages = Array.from(frameDocument.images || []).filter((imageElement) => !imageElement.complete)
+        await Promise.race([
+          Promise.all(
+            pendingImages.map(
+              (imageElement) =>
+                new Promise((resolveImage) => {
+                  imageElement.addEventListener('load', resolveImage, { once: true })
+                  imageElement.addEventListener('error', resolveImage, { once: true })
+                }),
+            ),
+          ),
+          new Promise((resolveTimeout) => setTimeout(resolveTimeout, 3000)),
+        ])
+        if (frameDocument.fonts?.ready) {
+          await Promise.race([frameDocument.fonts.ready, new Promise((resolveTimeout) => setTimeout(resolveTimeout, 1500))])
         }
+        renderFrame.style.height = `${frameDocument.documentElement.scrollHeight}px`
+        const invoiceCanvas = await html2canvas(frameDocument.body, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          windowWidth: 794,
+        })
+        const pdfDocument = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+        const pageWidth = pdfDocument.internal.pageSize.getWidth()
+        const pageHeight = pdfDocument.internal.pageSize.getHeight()
+        const imageHeight = (invoiceCanvas.height * pageWidth) / invoiceCanvas.width
+        const imageData = invoiceCanvas.toDataURL('image/jpeg', 0.95)
+        let remainingHeight = imageHeight
+        let verticalOffset = 0
+        pdfDocument.addImage(imageData, 'JPEG', 0, verticalOffset, pageWidth, imageHeight)
+        remainingHeight -= pageHeight
+        while (remainingHeight > 0) {
+          verticalOffset = remainingHeight - imageHeight
+          pdfDocument.addPage()
+          pdfDocument.addImage(imageData, 'JPEG', 0, verticalOffset, pageWidth, imageHeight)
+          remainingHeight -= pageHeight
+        }
+        pdfDocument.save(pdfFileName)
+      } catch {
+        this.downloadInvoiceFile(invoiceHtml, pdfFileName.replace(/\.pdf$/, '.html'))
+      } finally {
+        if (renderFrame) renderFrame.remove()
+        this.invoiceBusy = false
       }
-      const frameImages = Array.from(frameDocument.images || [])
-      const pendingImages = frameImages.filter((imageElement) => !imageElement.complete)
-      if (pendingImages.length === 0) {
-        setTimeout(triggerPrint, 300)
-        return
-      }
-      let loadedCount = 0
-      const onImageSettled = () => {
-        loadedCount += 1
-        if (loadedCount === pendingImages.length) setTimeout(triggerPrint, 200)
-      }
-      pendingImages.forEach((imageElement) => {
-        imageElement.addEventListener('load', onImageSettled, { once: true })
-        imageElement.addEventListener('error', onImageSettled, { once: true })
-      })
-      setTimeout(triggerPrint, 2500)
     },
-    downloadInvoiceFile(invoiceHtml) {
+    downloadInvoiceFile(invoiceHtml, fileName = `Factura-${STORE.name}.html`) {
       const invoiceBlob = new Blob([invoiceHtml], { type: 'text/html;charset=utf-8' })
       const blobUrl = URL.createObjectURL(invoiceBlob)
       const downloadLink = document.createElement('a')
       downloadLink.href = blobUrl
-      downloadLink.download = `Factura-${STORE.name}.html`
+      downloadLink.download = fileName
       document.body.appendChild(downloadLink)
       downloadLink.click()
       downloadLink.remove()
