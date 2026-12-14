@@ -356,49 +356,102 @@ export async function deleteGallery(id) {
   return supabase.from('gallery').delete().eq('id', id)
 }
 
+async function postUploadForm(targetFile) {
+  const formData = new FormData()
+  formData.append('file', targetFile)
+
+  const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timeoutHandle = abortController
+    ? setTimeout(() => abortController.abort(), 45000)
+    : null
+
+  try {
+    const uploadResponse = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+      signal: abortController ? abortController.signal : undefined,
+    })
+
+    const rawText = await uploadResponse.text()
+    let parsedPayload = null
+    try {
+      parsedPayload = JSON.parse(rawText)
+    } catch {}
+
+    if (uploadResponse.ok && parsedPayload?.url) {
+      return { url: parsedPayload.url }
+    }
+
+    const serverError =
+      parsedPayload?.error ||
+      (rawText && rawText.slice(0, 140)) ||
+      `HTTP ${uploadResponse.status}`
+    return { error: serverError }
+  } catch (requestError) {
+    if (requestError?.name === 'AbortError') {
+      return { error: 'Tiempo de espera agotado al subir la foto (revisa tu conexión)' }
+    }
+    return { error: requestError?.message || 'Error de conexión al subir la foto' }
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle)
+  }
+}
+
 export async function uploadImage(file) {
   if (!file) return { error: 'No se seleccionó ningún archivo' }
 
   const uploadFile = await compressImageBeforeUpload(file)
+  let lastErrorMessage = ''
 
-  try {
-    const form = new FormData()
-    form.append('file', uploadFile)
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      body: form,
-    })
-    if (res.ok) {
-      const data = await res.json()
-      if (data?.url) return { url: data.url }
-    }
-  } catch (err) {
-    console.warn('Proxy /api/upload no disponible, intentando alternativas...', err)
+  const primaryAttempt = await postUploadForm(uploadFile)
+  if (primaryAttempt.url) return { url: primaryAttempt.url }
+  lastErrorMessage = primaryAttempt.error || ''
+
+  if (uploadFile !== file) {
+    const originalAttempt = await postUploadForm(file)
+    if (originalAttempt.url) return { url: originalAttempt.url }
+    if (originalAttempt.error) lastErrorMessage = originalAttempt.error
   }
 
-  const key = import.meta.env.VITE_X02 || 'af5094f4148e430a96985bfe1e47090e'
-  if (key) {
+  const x02Key = import.meta.env.VITE_X02 || 'af5094f4148e430a96985bfe1e47090e'
+  if (x02Key) {
+    const directController = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const directTimeout = directController
+      ? setTimeout(() => directController.abort(), 30000)
+      : null
     try {
-      const form = new FormData()
-      form.append('file', uploadFile)
-      const res = await fetch('https://x02.me/api/upload', {
+      const directForm = new FormData()
+      directForm.append('file', file)
+      const directResponse = await fetch('https://x02.me/api/upload', {
         method: 'POST',
-        headers: { 'x-api-key': key },
-        body: form,
+        headers: { 'x-api-key': x02Key },
+        body: directForm,
+        signal: directController ? directController.signal : undefined,
       })
-      if (res.ok) {
-        const text = (await res.text()).trim()
-        let url = text
+      if (directResponse.ok) {
+        const directText = (await directResponse.text()).trim()
+        let directUrl = directText
         try {
-          const j = JSON.parse(text)
-          url = j.url || j.link || j.direct || j.data?.url || text
-        } catch { }
-        if (url && url.startsWith('http')) return { url }
+          const parsedDirect = JSON.parse(directText)
+          directUrl =
+            parsedDirect.url ||
+            parsedDirect.link ||
+            parsedDirect.direct ||
+            parsedDirect.data?.url ||
+            directText
+        } catch {}
+        if (directUrl && directUrl.startsWith('http')) return { url: directUrl }
       }
-    } catch { }
+    } catch {} finally {
+      if (directTimeout) clearTimeout(directTimeout)
+    }
   }
 
-  return { error: 'No se pudo subir la imagen al servidor de fotos. Por favor intenta de nuevo.' }
+  return {
+    error:
+      lastErrorMessage ||
+      'No se pudo subir la imagen al servidor de fotos. Por favor intenta de nuevo.',
+  }
 }
 
 export async function uploadHeroMedia(file, previousUrl = null) {

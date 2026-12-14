@@ -108,37 +108,43 @@ watch(
 )
 
 async function onFiles(event) {
-  const files = Array.from(event.target.files || [])
-  if (!files.length) return
+  const selectedFiles = Array.from(event.target.files || [])
+  if (!selectedFiles.length) return
   uploading.value = true
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i]
-    uploadProgress.value =
-      files.length > 1
-        ? `Subiendo ${i + 1} de ${files.length}...`
-        : 'Subiendo imagen...'
+  try {
+    for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
+      const currentFile = selectedFiles[fileIndex]
+      uploadProgress.value =
+        selectedFiles.length > 1
+          ? `Subiendo ${fileIndex + 1} de ${selectedFiles.length}...`
+          : 'Subiendo imagen...'
 
-    const res = await uploadImage(file)
-    if (res.error) {
-      alert(`Error al subir ${file.name}: ${res.error}`)
-      continue
+      const uploadResult = await uploadImage(currentFile)
+      if (uploadResult.error) {
+        alert(`Error al subir ${currentFile.name}: ${uploadResult.error}`)
+        continue
+      }
+
+      await waitForImageReady(uploadResult.url, 2, 400)
+
+      form.value.images.push(uploadResult.url)
+      form.value.options.push({
+        id: `opt_${Date.now()}_${form.value.images.length}`,
+        name: `Opción ${form.value.images.length}`,
+        image: uploadResult.url,
+        stock: 1,
+      })
     }
-
-    await waitForImageReady(res.url, 6, 600)
-
-    form.value.images.push(res.url)
-    form.value.options.push({
-      id: `opt_${Date.now()}_${form.value.images.length}`,
-      name: `Opción ${form.value.images.length}`,
-      image: res.url,
-      stock: 1,
-    })
+  } catch (unexpectedError) {
+    alert(`No se pudieron procesar las fotos: ${unexpectedError?.message || unexpectedError}`)
+  } finally {
+    uploading.value = false
+    uploadProgress.value = ''
+    if (event?.target) {
+      event.target.value = ''
+    }
   }
-
-  uploading.value = false
-  uploadProgress.value = ''
-  event.target.value = ''
 }
 
 function removeImageAt(idx) {
@@ -196,73 +202,119 @@ function sortOptionsByName() {
   form.value.options = pairs.map((p) => p.option)
 }
 
+function parseNumericInput(rawValue) {
+  if (typeof rawValue === 'number') {
+    return Number.isFinite(rawValue) ? rawValue : 0
+  }
+  const normalizedText = String(rawValue ?? '')
+    .trim()
+    .replace(',', '.')
+  if (!normalizedText) return 0
+  const parsedNumber = Number(normalizedText)
+  return Number.isFinite(parsedNumber) ? parsedNumber : 0
+}
+
 async function save() {
+  const trimmedName = String(form.value.name || '').trim()
+  if (!trimmedName) {
+    alert('Por favor escribe el nombre del producto.')
+    return
+  }
+
   saving.value = true
-  const imgs = (form.value.images || []).filter(Boolean)
-  let imageValue = null
-  let finalStock = Number(form.value.stock) || 0
+  try {
+    const imgs = (form.value.images || []).filter(Boolean)
+    let imageValue = null
+    let finalStock = Math.max(0, Math.round(parseNumericInput(form.value.stock)))
 
-  if (form.value.has_options && imgs.length > 0) {
-    // Modalidad Múltiple: Cada foto/variante tiene su propio stock independiente
-    const cleanOptions = imgs.map((url, idx) => {
-      const opt = form.value.options[idx] || {}
-      return {
-        id: opt.id || `opt_${idx + 1}`,
-        name: opt.name ? opt.name.trim() : `Opción ${idx + 1}`,
-        image: url,
-        stock: Number(opt.stock) >= 0 ? Number(opt.stock) : 0,
+    if (form.value.has_options && imgs.length > 0) {
+      const cleanOptions = imgs.map((url, optionIndex) => {
+        const opt = form.value.options[optionIndex] || {}
+        const parsedOptionStock = Math.max(0, Math.round(parseNumericInput(opt.stock)))
+        return {
+          id: opt.id || `opt_${optionIndex + 1}`,
+          name: opt.name ? opt.name.trim() : `Opción ${optionIndex + 1}`,
+          image: url,
+          stock: parsedOptionStock,
+        }
+      })
+      finalStock = cleanOptions.reduce(
+        (stockSum, optionItem) => stockSum + (Number(optionItem.stock) || 0),
+        0,
+      )
+      imageValue = JSON.stringify({
+        has_options: true,
+        is_multiple: true,
+        options: cleanOptions,
+        images: imgs,
+      })
+    } else if (imgs.length > 1) {
+      const cleanOptions = imgs.map((url, optionIndex) => {
+        const opt =
+          form.value.options && form.value.options[optionIndex]
+            ? form.value.options[optionIndex]
+            : {}
+        return {
+          id: opt.id || `opt_${optionIndex + 1}`,
+          name: opt.name ? opt.name.trim() : `Opción ${optionIndex + 1}`,
+          image: url,
+          stock: null,
+        }
+      })
+      imageValue = JSON.stringify({
+        has_options: false,
+        is_multiple: false,
+        options: cleanOptions,
+        images: imgs,
+      })
+    } else {
+      imageValue = imgs[0] || null
+    }
+
+    const payload = {
+      name: trimmedName,
+      description: form.value.description ? form.value.description.trim() : null,
+      category_id: form.value.category_id ? Number(form.value.category_id) : null,
+      price: Math.max(0, parseNumericInput(form.value.price)),
+      old_price: Math.max(0, parseNumericInput(form.value.old_price)),
+      discount: Math.min(100, Math.max(0, Math.round(parseNumericInput(form.value.discount)))),
+      stock: finalStock,
+      image: imageValue,
+      featured: Boolean(form.value.featured),
+      is_new: Boolean(form.value.is_new),
+    }
+
+    const saveResult = isEdit.value
+      ? await updateProduct(route.params.id, payload)
+      : await createProduct(payload)
+
+    if (!saveResult || saveResult.error) {
+      const errorMessage =
+        saveResult?.error?.message ||
+        String(saveResult?.error || 'Error desconocido al guardar')
+      const normalizedError = errorMessage.toLowerCase()
+      if (
+        normalizedError.includes('jwt') ||
+        normalizedError.includes('row-level security') ||
+        normalizedError.includes('permission') ||
+        normalizedError.includes('not authenticated')
+      ) {
+        alert(
+          'Tu sesión de administrador venció o no tiene permisos activos. Inicia sesión nuevamente en el panel e intenta guardar de nuevo.',
+        )
+      } else {
+        alert(`No se pudo guardar el producto: ${errorMessage}`)
       }
-    })
-    finalStock = cleanOptions.reduce((s, o) => s + (Number(o.stock) || 0), 0)
-    imageValue = JSON.stringify({
-      has_options: true,
-      is_multiple: true,
-      options: cleanOptions,
-      images: imgs,
-    })
-  } else if (imgs.length > 1) {
-    // Modalidad Individual con varias fotos: Stock único general compartido
-    const cleanOptions = imgs.map((url, idx) => {
-      const opt = form.value.options && form.value.options[idx] ? form.value.options[idx] : {}
-      return {
-        id: opt.id || `opt_${idx + 1}`,
-        name: opt.name ? opt.name.trim() : `Opción ${idx + 1}`,
-        image: url,
-        stock: null,
-      }
-    })
-    finalStock = Number(form.value.stock) || 0
-    imageValue = JSON.stringify({
-      has_options: false,
-      is_multiple: false,
-      options: cleanOptions,
-      images: imgs,
-    })
-  } else {
-    // Producto individual estándar de 1 foto
-    finalStock = Number(form.value.stock) || 0
-    imageValue = imgs[0] || null
+      return
+    }
+
+    await catalog.fetch(true)
+    router.push('/admin/productos')
+  } catch (unexpectedError) {
+    alert(`Ocurrió un error al guardar el producto: ${unexpectedError?.message || unexpectedError}`)
+  } finally {
+    saving.value = false
   }
-
-  const payload = {
-    name: form.value.name,
-    description: form.value.description ? form.value.description.trim() : null,
-    category_id: form.value.category_id || null,
-    price: form.value.price,
-    old_price: form.value.old_price || 0,
-    discount: form.value.discount || 0,
-    stock: finalStock,
-    image: imageValue,
-    featured: form.value.featured,
-    is_new: form.value.is_new,
-  }
-
-  if (isEdit.value) await updateProduct(route.params.id, payload)
-  else await createProduct(payload)
-
-  await catalog.fetch(true)
-  saving.value = false
-  router.push('/admin/productos')
 }
 </script>
 
@@ -394,7 +446,7 @@ async function save() {
                 type="file"
                 accept="image/*"
                 multiple
-                hidden
+                class="visually-hidden-input"
                 :disabled="uploading"
                 @change="onFiles"
               />
@@ -413,7 +465,7 @@ async function save() {
             type="file"
             accept="image/*"
             multiple
-            hidden
+            class="visually-hidden-input"
             id="multiImageFiles"
             :disabled="uploading"
             @change="onFiles"
@@ -463,15 +515,15 @@ async function save() {
         <div class="grid-3">
           <div class="field">
             <label>Precio (USD)</label>
-            <input v-model.number="form.price" type="number" step="0.01" />
+            <input v-model.number="form.price" type="number" step="0.01" inputmode="decimal" />
           </div>
           <div class="field">
             <label>Precio antiguo</label>
-            <input v-model.number="form.old_price" type="number" step="0.01" />
+            <input v-model.number="form.old_price" type="number" step="0.01" inputmode="decimal" />
           </div>
           <div class="field">
             <label>Descuento %</label>
-            <input v-model.number="form.discount" type="number" min="0" max="100" />
+            <input v-model.number="form.discount" type="number" min="0" max="100" inputmode="numeric" />
           </div>
         </div>
 
@@ -491,7 +543,7 @@ async function save() {
             <div class="stock-auto-value">{{ totalOptionsStock }} unidades</div>
             <span class="stock-auto-note">Calculado automáticamente con la suma del stock individual de cada foto</span>
           </div>
-          <input v-else v-model.number="form.stock" type="number" min="0" placeholder="0" />
+          <input v-else v-model.number="form.stock" type="number" min="0" inputmode="numeric" placeholder="0" />
         </div>
 
         <div class="checks">
@@ -682,6 +734,7 @@ async function save() {
                   v-model.number="form.options[idx].stock"
                   type="number"
                   min="0"
+                  inputmode="numeric"
                   class="stepper-number"
                 />
                 <button
@@ -1533,7 +1586,21 @@ async function save() {
 }
 
 /* Botón Añadir más fotos */
+.visually-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
 .add-thumb-btn {
+  position: relative;
   aspect-ratio: 1;
   border: 2px dashed var(--rose-300);
   border-radius: 8px;
@@ -1587,9 +1654,12 @@ async function save() {
 }
 
 .dropzone-inner {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   cursor: pointer;
   color: var(--rose-500);
